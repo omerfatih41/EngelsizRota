@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kampüs engelsiz rota</title>
+<meta name="description" content="Atatürk Üniversitesi yerleşkesi için tekerlekli sandalye rota uygulaması. Kalkış ve varış binası yazarak aranır ve seçilir; harita üzerinde en iyi yürüyüş, otobüs, ring veya araç rotası adım adım gösterilir. Yaz ve kış, gün ve saat seçenekleri vardır. Erişilebilir kampüs navigasyonu, yol tarifi.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a4fa8'/%3E%3Cpath d='M9 23C9 14 23 18 23 9' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-dasharray='.1 6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1420);--ink:light-dark(#111a26,#eef3fa);--soft:light-dark(#4b5868,#a9b6c7);--line:light-dark(#d3dae3,#2b384a);
+--sign:#0a4fa8;--walk:light-dark(#0a5fd0,#5fa8ff);--bus:light-dark(#c4005f,#ff6fb0);--car:light-dark(#7a4b00,#f0b452);--shut:light-dark(#7b2d8e,#c98be0);--map:light-dark(#eef1f4,#141d2a);--bld:light-dark(#cdd5de,#2c3a4d);--road:light-dark(#fff,#3c4c62);--warn:light-dark(#fff1c9,#3a2f10)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,"Segoe UI",sans-serif;overflow-x:clip}
+main{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);grid-template-areas:"form map" "sonuc map";grid-template-rows:auto 1fr}
+#form{grid-area:form;position:relative;z-index:5;background:var(--sign);color:#fff;padding:20px}
+#kutu{grid-area:map;position:sticky;top:0;height:100vh;height:100dvh;z-index:0;overflow:hidden}#harita{height:100%;background:var(--map);z-index:0}
+#hesap{width:100%;margin-top:14px;min-height:52px;font-size:19px;font-weight:800;background:#fff;color:var(--sign);border-color:#fff}#hesap:disabled{opacity:.7;cursor:wait}
+#yukle{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:14px;background:light-dark(#ffffff80,#0d142080);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}#yukle[hidden]{display:none}#yukle p{margin:0;font-weight:800;font-size:18px}
+.nokta{position:relative;width:76px;height:76px;animation:don 1.2s linear infinite}.nokta i{position:absolute;left:32px;top:32px;width:12px;height:12px;border-radius:50%;background:var(--walk);transform:rotate(calc(var(--i)*45deg)) translateY(-31px);opacity:calc(.2 + var(--i)*.114)}@keyframes don{to{transform:rotate(1turn)}}
+#ozet.eski,#secenek.eski{opacity:.45}#eskinot{font-weight:600}
+#sonuc{grid-area:sonuc;padding:20px}
+h1{font-size:32px;line-height:1.05;font-weight:800;margin:0 0 16px}h2{font-size:24px;line-height:1.15;margin:0 0 6px;font-weight:800}h3{font-size:18px;margin:28px 0 8px}
+label{display:block;font-weight:600;font-size:15px;margin-bottom:4px}
+select,button{font:inherit;min-height:44px;border-radius:6px}
+select{width:100%;border:0;background:#fff;color:#111a26;padding:8px 6px;color-scheme:light}
+button{cursor:pointer;border:2px solid currentColor;background:none;color:inherit;padding:6px 12px;font-weight:600}
+:focus-visible{outline:3px solid #ffd400;outline-offset:2px}
+.ara{position:relative}.ara input{font:inherit;width:100%;min-height:48px;border:0;border-radius:6px;background:#fff;color:#111a26;padding:8px 10px;color-scheme:light;text-overflow:ellipsis}
+.ara ul{position:absolute;z-index:10;left:0;right:0;top:100%;margin:4px 0 0;padding:0;list-style:none;max-height:min(46vh,380px);overflow-y:auto;overscroll-behavior:contain;background:#fff;color:#111a26;border-radius:6px;box-shadow:0 8px 28px #0007}
+.ara li{padding:11px 12px;cursor:pointer;line-height:1.3}.ara li[role=presentation]{padding:10px 12px 4px;font-size:14px;font-weight:600;color:#4b5868;cursor:default}.ara li[aria-selected=true]{background:#dbe8fb}.ara li.yok{cursor:default}
+#kisa{margin:0 0 14px;font-size:14px;color:var(--soft)}#hepsi{width:100%;margin-top:8px}
+.uc{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:12px 10px;align-items:end}
+#degis{grid-column:2;grid-row:1/3;align-self:center;height:88px;padding:0;font-size:22px}
+.kosul{display:grid;grid-template-columns:.75fr 1fr 1.25fr;gap:8px;margin-top:14px}
+#ozet p{margin:4px 0}.buyuk{display:flex;flex-wrap:wrap;gap:4px 22px;margin:12px 0;font-weight:800;font-size:26px;line-height:1.1}.buyuk small{display:block;font-size:14px;font-weight:400;color:var(--soft)}
+.uyari{background:var(--warn);padding:10px 12px;border-radius:6px;margin:10px 0;font-size:15px}
+ol.adim{list-style:none;margin:14px 0;padding:0}ol.adim>li{padding:0 0 14px 20px;border-left:5px solid var(--c);margin-left:4px}ol.adim>li:last-child{padding-bottom:4px}
+ol.adim b{display:block}ol.adim ul{margin:4px 0 0;padding:0;list-style:none;font-size:15px;color:var(--soft)}
+.yuru{--c:var(--walk)}.otobus,.ring{--c:var(--bus)}.arac{--c:var(--car)}
+#secenek{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+#secenek button{width:100%;text-align:left;border:2px solid var(--line);display:grid;grid-template-columns:74px 1fr auto;gap:10px;align-items:center;font-weight:400}
+#secenek button[aria-pressed=true]{border-color:var(--c);border-width:3px}#secenek strong{color:var(--c);font-size:18px}
+#secenek small{color:var(--soft);display:block;font-size:14px;line-height:1.3}
+details{border-top:1px solid var(--line)}summary{cursor:pointer;padding:10px 0;min-height:44px;font-weight:600}summary span{font-weight:400;color:var(--soft)}details p{margin:6px 0;font-size:15px}
+.not{font-size:15px;color:var(--soft)}.not li{margin-bottom:6px}.not ul{padding-left:18px}a{color:var(--walk)}
+.leaflet-container{font:inherit;background:var(--map)}.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--bg);color:var(--ink)}.leaflet-popup-content button{margin:8px 6px 0 0}
+.leaflet-control-attribution{background:var(--bg)!important;color:var(--ink);font-size:13px}
+path.bld{fill:var(--bld);stroke:none;fill-opacity:1}path.hedef{fill:transparent;stroke:none}path.road{stroke:var(--road)}path.shut{stroke:var(--shut)}path.walk{stroke:var(--walk)}path.bus{stroke:var(--bus)}path.car{stroke:var(--car)}path.halo{stroke:var(--bg)}
+path.stop{fill:var(--bg);stroke:var(--bus)}
+.et{background:var(--ink);color:var(--bg);border:0;font-weight:600;font-size:14px;box-shadow:none;padding:3px 8px;white-space:normal;width:max-content;max-width:170px}.et::before{display:none}
+.acik{background:var(--bg);color:var(--ink);padding:6px 10px;border-radius:6px;font-size:13px;line-height:1.55}.acik div{display:flex;align-items:center;gap:8px}
+.shutet{background:var(--shut);color:var(--bg)}
+.leaflet-touch .leaflet-bar a,.leaflet-bar a{width:44px;height:44px;line-height:44px;background:var(--bg);color:var(--ink)}
+#sigdir{background:var(--bg);color:var(--ink);border:0;box-shadow:0 1px 5px #0006;font-size:15px}
+/* Tablet dik ve telefon: tek sütun. Yan çevrilmiş telefon ve geniş ekran: iki sütun. */
+@media(max-width:899px) and (min-height:501px),(max-width:639px){main{grid-template-columns:minmax(0,1fr);grid-template-areas:"form" "map" "sonuc";grid-template-rows:none}#kutu{position:relative;height:48vh;height:48svh;min-height:300px}h1{font-size:28px;margin-bottom:12px}#form,#sonuc{padding:16px max(16px,env(safe-area-inset-right)) 16px max(16px,env(safe-area-inset-left))}}
+@media(min-width:640px) and (max-width:899px) and (min-height:501px){#sonuc{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 28px;padding:20px 24px}#kisa,#eskinot,#bilgi{grid-column:1/-1}#diger h3{margin-top:0}#form{padding:20px 24px}.alanlar{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:0 24px;align-items:end}.uc{grid-row:1/3}.kosul{margin-top:0}}
+@media(min-width:640px) and (max-width:899px) and (max-height:500px){main{grid-template-columns:minmax(0,340px) minmax(0,1fr)}h1{font-size:24px;margin-bottom:10px}#form,#sonuc{padding:14px}.acik{display:none}}
+@media(min-width:900px) and (max-width:1099px){main{grid-template-columns:minmax(0,370px) minmax(0,1fr)}}
+@media(min-width:1600px){main{grid-template-columns:minmax(0,500px) minmax(0,1fr)}}
+@media(max-width:1099px){.kosul{gap:6px}.kosul select{padding:8px 2px}}@media(min-width:900px) and (max-width:1099px){h1{font-size:28px}}@media(max-width:420px){}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body>
+<main>
+<section id="form" aria-label="Rota seçimi"><h1>Kampüs engelsiz rota</h1><div class="alanlar">
+<div class="uc"><div class="ara"><label for="kalkis-ara">Nereden</label><input id="kalkis-ara" role="combobox" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-autocomplete="list" aria-expanded="false" aria-controls="kalkis-liste" placeholder="Bina adı yaz"><ul id="kalkis-liste" role="listbox" aria-label="Nereden" hidden></ul><select id="kalkis" hidden></select></div><div class="ara"><label for="varis-ara">Nereye</label><input id="varis-ara" role="combobox" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-autocomplete="list" aria-expanded="false" aria-controls="varis-liste" placeholder="Bina adı yaz"><ul id="varis-liste" role="listbox" aria-label="Nereye" hidden></ul><select id="varis" hidden></select></div><button id="degis" type="button" aria-label="Kalkış ve varışı değiştir" title="Değiştir">⇅</button></div>
+<div class="kosul"><div><label for="mevsim">Mevsim</label><select id="mevsim"><option value="1">Kış</option><option value="0">Yaz</option></select></div>
+<div><label for="gun">Gün</label><select id="gun"><option value="b">Bugün</option><option value="0">Hafta içi</option><option value="1">Cumartesi</option><option value="2">Pazar</option></select></div>
+<div><label for="saat">Saat</label><select id="saat"></select></div></div>
+<button id="hesap" type="button">Rota hesapla</button></div></section>
+<div id="kutu"><div id="harita" role="region" aria-label="Kampüs haritası"></div><div id="yukle" role="status" hidden><div class="nokta"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i></div><p>Rota hesaplanıyor</p></div></div>
+<section id="sonuc"><p id="kisa">Ders projesidir, üniversitenin resmî sitesi değildir. Eğim, merdiven ve otobüs rampası doğrulanmadı. Yola çıkmadan önce sor.</p><p id="eskinot" class="uyari" hidden>Seçimin değişti. Yeni sonuç için Rota hesapla düğmesine bas.</p><div id="ozet" aria-live="polite"><p>Rota hesaplanıyor…</p></div>
+<div id="diger"><h3>Bütün seçenekler</h3><ul id="secenek"></ul><button id="hepsi" type="button" hidden></button></div>
+<div id="bilgi"><details><summary>Yerleşkeden geçen hatlar</summary><div id="hatlar"></div></details>
+<details><summary>Bu sonuçlara ne kadar güvenilir?</summary><div class="not"><ul>
+<li>Bu bir ders projesidir, Atatürk Üniversitesi veya belediyenin resmî hizmeti değildir. Yola çıkmadan önce güzergâhı bilen birine danış.</li>
+<li>Eğimler uydu tahminidir (yaklaşık ±2 puan) ve ölçülmedi. Tahmin hiçbir yolu tek başına kapatmaz, yalnızca puanı ve uyarıları etkiler.</li>
+<li>Mor yollar yerleşkeyi bilen birinin gözlemiyle dik sayıldı ve kapalıdır. Genişlik ve zemin de gözleme göre uygun kabul edildi.</li>
+<li>Merdiven, bordür, rampa ve bina kapılarının yeri bilinmiyor.</li>
+<li>Otobüs durakları ve kalkış saatleri <a href="https://erzurum.kentkart.com/#/routes">ErzurumKart</a> sitesinden 28.12.2026 günü alındı. Duraktan geçiş ve yolculuk süreleri tahmindir. Haritada otobüs, duraklar arasında düz çizgiyle gösterilir.</li>
+<li>Ring güzergâhı ve saatleri <a href="https://atauni.edu.tr/cografya/2024/10/23/ring-servis-saatleri-ve-guzergah-duyurusu/">23.10.2024 tarihli duyurudan</a> alındı, güncelliği bilinmiyor. Durak yerleri aynı adlı belediye duraklarına eşlendi.</li>
+<li>Araçların tekerlekli sandalyeye uygunluğu doğrulanmadı.</li></ul></div></details></div></section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="veri.js"></script><script src="motor.js"></script>
+<script>{
+const $=i=>document.getElementById(i),V=VERI,M=motorKur(V),esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const mt=m=>m>=1000?(m/1000).toFixed(1).replace('.',',')+' km':Math.max(5,Math.round(m/5)*5)+' m',dkY=d=>Math.max(1,Math.round(d))+' dk',yz=x=>'%'+String(x).replace('.',','),ss=d=>{d=Math.round(d)%1440;return String(d/60|0).padStart(2,0)+'.'+String(d%60).padStart(2,0)};
+// Seçim listeleri
+const G=[['F','Fakülteler ve okullar'],['Y','Yönetim, araştırma, sağlık'],['S','Yurtlar, sosyal ve diğer'],['L','Lojmanlar ve çevresi']];
+const sec=G.map(([k,ad])=>`<optgroup label="${ad}">`+V.bina.map((b,i)=>[b[0],i,b[4]]).filter(x=>x[2]===k).sort((a,b)=>a[0].localeCompare(b[0],'tr',{numeric:true})).map(x=>`<option value="${x[1]}">${esc(x[0])}</option>`).join('')+'</optgroup>').join('');
+$('kalkis').innerHTML=$('varis').innerHTML=sec;
+const bul=t=>V.bina.findIndex(b=>b[0].startsWith(t));$('kalkis').value=bul('Edebiyat Fakültesi (Batı');$('varis').value=bul('Kütüphane');
+// Son seçim bu cihazda hatırlanır (ada göre)
+const ANAHTAR='engelsiz-rota-secim';try{const k=JSON.parse(localStorage.getItem(ANAHTAR)||'{}');for(const i of['kalkis','varis']){const n=V.bina.findIndex(b=>b[0]===k[i]);if(n>=0)$(i).value=n}if(k.mevsim==='0'||k.mevsim==='1')$('mevsim').value=k.mevsim}catch{}
+const sakla=()=>{try{localStorage.setItem(ANAHTAR,JSON.stringify({kalkis:V.bina[$('kalkis').value][0],varis:V.bina[$('varis').value][0],mevsim:$('mevsim').value}))}catch{}};
+// Yazarak arama
+const sade=t=>t.toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,''),SIRA=G.map(([k,ad])=>[ad,V.bina.map((b,i)=>[b[0],i,b[4],sade(b[0])]).filter(x=>x[2]===k).sort((a,b)=>a[0].localeCompare(b[0],'tr',{numeric:true}))]);
+const yaz=()=>{for(const i of['kalkis','varis'])if(document.activeElement!==$(i+'-ara'))$(i+'-ara').value=V.bina[$(i).value][0]};
+for(const id of['kalkis','varis']){const g=$(id+'-ara'),l=$(id+'-liste');let et=-1;
+  const sec=()=>[...l.querySelectorAll('[role=option]')],isaret=n=>{const o=sec();if(!o.length)return;et=(n+o.length)%o.length;o.forEach((x,k)=>x.setAttribute('aria-selected',k===et));g.setAttribute('aria-activedescendant',o[et].id);const y=o[et];if(y.offsetTop<l.scrollTop||y.offsetTop+y.offsetHeight>l.scrollTop+l.clientHeight)l.scrollTop=y.offsetTop-40};
+  const ac=q=>{const p=sade(q).split(/\s+/).filter(Boolean);l.innerHTML=SIRA.map(([ad,b])=>{const u=b.filter(x=>p.every(w=>x[3].includes(w)));return u.length?`<li role="presentation">${ad}</li>`+u.map(x=>`<li role="option" id="${id}-o${x[1]}" data-i="${x[1]}" aria-selected="false">${esc(x[0])}</li>`).join(''):''}).join('')||'<li class="yok" role="presentation">Bu adla bir yer yok. Daha kısa yazmayı dene.</li>';
+    l.hidden=false;l.scrollTop=0;et=-1;g.setAttribute('aria-expanded','true');g.removeAttribute('aria-activedescendant');if(p.length)isaret(0);else{const k=sec().findIndex(x=>x.dataset.i===$(id).value);if(k>=0)isaret(k)}};
+  const kapat=()=>{l.hidden=true;g.setAttribute('aria-expanded','false');g.removeAttribute('aria-activedescendant')};
+  const al=i=>{const d=$(id).value!==String(i);$(id).value=i;g.value=V.bina[i][0];kapat();if(d)for(const x of['input','change'])$(id).dispatchEvent(new Event(x,{bubbles:true}))};
+  g.addEventListener('focus',()=>{g.select();ac('')});g.addEventListener('click',()=>{if(l.hidden){g.select();ac('')}});g.addEventListener('input',()=>ac(g.value));
+  g.addEventListener('blur',()=>{kapat();g.value=V.bina[$(id).value][0]});
+  l.addEventListener('mousedown',e=>e.preventDefault());l.addEventListener('click',e=>{const o=e.target.closest('[role=option]');if(o){al(+o.dataset.i);g.blur()}});
+  g.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(l.hidden)ac('');else isaret(et+(e.key==='ArrowDown'?1:-1))}else if(e.key==='Enter'&&!l.hidden){e.preventDefault();const o=sec()[et];if(o)al(+o.dataset.i)}else if(e.key==='Escape'){kapat();g.value=V.bina[$(id).value][0]}})}
+yaz();
+$('saat').innerHTML=Array.from({length:96},(_,i)=>`<option value="${i*15}">${ss(i*15)}</option>`).join('');$('saat').insertAdjacentHTML('afterbegin','<option value="s">Şu anki saat</option>');$('saat').value='s';
+// Harita
+const azH=matchMedia('(prefers-reduced-motion:reduce)').matches,H=L.map('harita',{zoomSnap:.25,minZoom:13,maxZoom:19,zoomAnimation:!azH,fadeAnimation:!azH,attributionControl:true}).setView([39.898,41.243],15);
+H.attributionControl.setPrefix(false).addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> katkıcıları');
+{const k=L.control({position:'topright'});k.onAdd=()=>{const d=L.DomUtil.create('div','acik');d.innerHTML=[['walk','0.1 9','Yaya veya sandalye'],['bus','','Otobüs, ring'],['car','','Taksi, özel araç'],['shut','7 5','Dik, kapalı yol']].map(([c,a,t])=>`<div><svg width="34" height="10" aria-hidden="true"><path class="${c}" d="M4 5H30" fill="none" stroke-width="${c==='shut'?3:6}" stroke-linecap="${c==='shut'?'butt':'round'}" stroke-dasharray="${a}"/></svg>${t}</div>`).join('');return d};k.addTo(H)}
+L.control.scale({imperial:false}).addTo(H);
+for(const p of V.poligon)L.polygon(p,{className:'bld',interactive:false}).addTo(H);
+const cz=y=>[V.dugum[y[1]],...y[9],V.dugum[y[2]]],buyuk=/cadde|Araç yolu/;
+L.polyline(V.yol.filter(y=>!buyuk.test(y[3])).map(cz),{className:'road',weight:2,interactive:false}).addTo(H);
+L.polyline(V.yol.filter(y=>buyuk.test(y[3])).map(cz),{className:'road',weight:5,interactive:false}).addTo(H);
+L.polyline(V.yol.filter(y=>y[7]).map(cz),{className:'shut',weight:3,lineCap:'butt',dashArray:'7 5'}).bindTooltip('Dik, kapalı (saha gözlemi)',{sticky:true,className:'et shutet'}).addTo(H);
+V.bina.forEach((b,i)=>L.circleMarker([b[2],b[3]],{radius:12,className:'hedef'}).addTo(H).bindTooltip(esc(b[0]),{className:'et'}).bindPopup(()=>{const d=document.createElement('div'),t=document.createElement('strong');t.textContent=b[0];d.append(t,document.createElement('br'));
+  for(const[id,ad]of[['kalkis','Buradan'],['varis','Buraya']]){const k=document.createElement('button');k.type='button';k.textContent=ad;k.onclick=()=>{$(id).value=i;H.closePopup();degisti()};d.append(k)}return d}));
+const kat=L.layerGroup().addTo(H);let R=null,D=null,suruyor=false,acikSec=false,sinir=null;const sigdir=()=>{if(sinir)H.fitBounds(sinir,{paddingTopLeft:[56,document.querySelector('.acik')?.offsetHeight?112:60],paddingBottomRight:[56,H.getSize().y<420?64:96],maxZoom:17.5,animate:false})};
+function ciz(o){kat.clearLayers();const hep=[];
+  for(const b of o.bacak){const p=b.yol?M.cizgi(b):b.durak;if(p.length<2)continue;hep.push(...p);const c=b.tip==='yuru'?'walk':b.tip==='arac'?'car':'bus';
+    L.polyline(p,{className:'halo',weight:10,interactive:false}).addTo(kat);L.polyline(p,{className:c,weight:c==='walk'?7:6,dashArray:c==='walk'?'0.1 11':null,interactive:false}).addTo(kat);
+    if(c==='bus')for(const[q,t,yon]of[[p[0],'Bin: '+b.bin,'top'],[p.at(-1),'İn: '+b.in,'bottom']])L.circleMarker(q,{radius:7,weight:4,className:'stop',interactive:false}).addTo(kat).bindTooltip(esc(t),{permanent:true,direction:yon,className:'et',offset:[0,yon==='top'?-8:8]})}
+  for(const[id,ad]of[['kalkis','Kalkış'],['varis','Varış']]){const b=V.bina[D[id]],q=[b[2],b[3]];hep.push(q);L.circleMarker(q,{radius:9,weight:4,className:'stop',interactive:false}).addTo(kat).bindTooltip(ad,{permanent:true,direction:id==='kalkis'?'right':'left',className:'et',offset:[id==='kalkis'?10:-10,0]})}
+  sinir=L.latLngBounds(hep);sigdir()}
+function adimlar(o,s){let t=s.dk;return o.bacak.map((b,k)=>{
+  if(b.tip==='yuru'){t+=b.m/AYAR.hiz/60;const x=M.tarif(b);const son=k===o.bacak.length-1?V.bina[D.varis][0]:o.bacak[k+1].bin+' durağı';
+    return`<li class="yuru"><b>${esc(son)} yönüne ${mt(b.m)} git</b><ul>${x.map(a=>`<li>${k&&a.don==='Çıkışta'?'İnince':a.don}, ${mt(a.m)} (${a.tur.replace('Varsayılan ','').toLocaleLowerCase('tr')})${a.gecit?', karşıya geçiş var':''}${a.dik>(s.kis?5.5:8)?`: eğim ${yz(a.dik)} olabilir`:''}</li>`).join('')}</ul></li>`}
+  if(b.tip==='arac'){t+=b.m/AYAR.aracHiz/60;const kap=b.yol.reduce((m,x)=>m+(V.yol[x[2]][7]?V.yol[x[2]][4]:0),0);return`<li class="arac"><b>${mt(b.m)} araçla git</b><ul><li>${kap?`Yol üzerindeki ${mt(kap)} dik ve tekerlekli sandalyeye kapalı.`:'Bu kesimde uygun yaya yolu veya durak yok.'}</li><li>Taksi, yakının veya üniversiteden isteyeceğin bir araç olabilir. Rektörlük santrali: <a style="white-space:nowrap" href="tel:+904422311111">0442 231 11 11</a></li></ul></li>`}
+  const w=b.bekle;return`<li class="${b.tip}"><b>${esc(b.kod)}${b.tip==='ring'?' servisine':' hattına'} bin: ${esc(b.bin)}</b><ul><li>${w.aralik?`Bu saatte yaklaşık ${Math.round(w.aralik)} dakikada bir geçiyor`:`Tahminî geçiş ${ss(w.varis)}, seyrek`}${b.binNo&&b.tip==='otobus'?`, durak no ${b.binNo}`:''}</li><li>${b.sayi} durak sonra in: ${esc(b.in)} (yaklaşık ${dkY(b.dk)})</li><li>Araçta rampa olup olmadığını binmeden önce sor.</li></ul></li>`}).join('')}
+function ad(o){return o.kod?(o.kod==='Ring'?'Ring':o.kod)+(o.arac?' + araç':''):o.tip==='arac'?'Araç':'Yürü'}
+function goster(i){const s=D,A=V.bina[D.kalkis],B=V.bina[D.varis];
+  if(R.ayni){$('ozet').innerHTML='<h2>Kalkış ve varış aynı yer</h2><p>Farklı bir varış seç.</p>';$('secenek').innerHTML='';$('hepsi').hidden=true;kat.clearLayers();return}
+  const o=R.secenek[i],y=R.secenek.find(x=>x.tip==='yuru');let neden='';
+  if(R.kapali)neden=R.aKopuk||R.bKopuk?`${esc((R.bKopuk?B:A)[0])} çevresine giden yol dik ve kapalı, yakınında belediye durağı yok.${o.kod?' Otobüs en yakın uygun durağa kadar gidiyor, kalan kısım araçla.':''}`:o.kod?'Aradaki yol tekerlekli sandalyeye kapalı, bu yüzden otobüs gerekiyor.':dolu()?'':'Aradaki yol kapalı ve bu saatte uygun otobüs yok.';
+  else if(o.kod&&y)neden=`Otobüssüz yol ${mt(y.yur)}, tekerlekli sandalyeyle yaklaşık ${dkY(y.sure)}.`;
+  function dolu(){return R.secenek.some(x=>x.kod)}
+  const u=[];if(o.uyari.length)u.push(`Rotada eğimi ${yz(s.kis?'5.5':'8')} üstünde görünen ${mt(o.uyari.reduce((m,k)=>m+V.yol[k][4],0))} var (en fazla ${yz(o.dik)}). Bu bir uydu tahmini, yerinde kontrol et.`);
+  if(s.kis&&o.tenha>250)u.push(`${mt(o.tenha)} az kullanılan yoldan geçiyor. Kaldırımda temizlenmemiş kar ve buz olabilir.${dolu()||o.kod?'':' Bu saatte bu yönde doğrudan otobüs yok.'}`);
+  $('ozet').innerHTML=`<h2>${i?'':'En iyi rota: '}${esc(ad(o)==='Yürü'?'yolu takip et':o.kod==='Ring'?'ring':o.kod?o.kod+' hattı'+(o.arac?' + araç':''):'araçla git')}</h2><p>${esc(A[0])} → ${esc(B[0])}, ${GUN[s.gun]} ${ss(s.dk)}, ${s.kis?'kış':'yaz'}</p>${neden?`<p>${neden}</p>`:''}<div class="buyuk"><div>${dkY(o.sure)}<small>tahminî süre</small></div><div>${o.yur?mt(o.yur):'0 m'}<small>sandalyeyle yol</small></div>${o.arac?`<div>${mt(o.arac)}<small>araçla, yaklaşık</small></div>`:''}</div>${u.map(x=>`<p class="uyari">${x}</p>`).join('')}<ol class="adim">${adimlar(o,s)}</ol>`;
+  const cok=R.secenek.length>4&&!acikSec&&i<4;$('hepsi').hidden=!cok;$('hepsi').textContent=`Diğer ${R.secenek.length-4} seçeneği göster`;
+  $('secenek').innerHTML=R.secenek.slice(0,cok?4:99).map((o,k)=>`<li><button type="button" class="${o.kod?'otobus':o.tip}" data-k="${k}" aria-pressed="${k===i}"><strong>${esc(o.kod||(o.tip==='arac'?'Araç':'Yürü'))}</strong><span>${o.kod?esc(o.bacak[1].bin)+' → '+esc(o.bacak[1].in):o.tip==='arac'?'Kapıdan kapıya':'Otobüssüz'}<small>${o.yur?mt(o.yur)+' sandalyeyle':'sandalyeyle yol yok'}${o.arac?', '+mt(o.arac)+' araçla':''}</small></span><b>${dkY(o.sure)}</b></button></li>`).join('');
+  ciz(o)}
+const GUN=['hafta içi','Cumartesi','Pazar'];
+function durum(){const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Istanbul',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value])),g=$('gun').value,t=$('saat').value;
+  return{kalkis:+$('kalkis').value,varis:+$('varis').value,kis:+$('mevsim').value,gun:g==='b'?(p.weekday==='Sun'?2:p.weekday==='Sat'?1:0):+g,dk:t==='s'?p.hour*60+ +p.minute:+t}}
+function eski(v){$('eskinot').hidden=!v;for(const i of['ozet','secenek'])$(i).classList.toggle('eski',v)}
+function hesapla(){D=durum();R=M.rota(D.kalkis,D.varis,D);acikSec=false;eski(false);goster(0)}
+function degisti(){yaz();sakla();if(!suruyor)eski(true)}
+for(const i of['kalkis','varis','mevsim','gun','saat'])$(i).addEventListener('change',degisti);
+$('degis').onclick=()=>{const a=$('kalkis').value;$('kalkis').value=$('varis').value;$('varis').value=a;degisti()};
+$('hesap').onclick=()=>{if(suruyor)return;suruyor=true;$('hesap').disabled=true;$('yukle').hidden=false;if(getComputedStyle($('kutu')).position==='relative')$('kutu').scrollIntoView({behavior:azH?'auto':'smooth',block:'start'});
+  setTimeout(()=>{suruyor=false;$('hesap').disabled=false;$('yukle').hidden=true;hesapla()},2000)};
+$('secenek').onclick=e=>{const b=e.target.closest('button');if(b){const k=+b.dataset.k;goster(k);$('secenek').querySelectorAll('button')[k].focus({preventScroll:true})}};
+$('hepsi').onclick=()=>{acikSec=true;const s=[...$('secenek').querySelectorAll('button')].findIndex(b=>b.getAttribute('aria-pressed')==='true');goster(Math.max(0,s));$('secenek').querySelectorAll('button')[4]?.focus()};
+{const k=L.control({position:'bottomright'});k.onAdd=()=>{const b=L.DomUtil.create('button','');b.id='sigdir';b.type='button';b.textContent='Rotayı göster';L.DomEvent.disableClickPropagation(b);b.onclick=sigdir;return b};k.addTo(H)}
+$('hatlar').innerHTML=M.hatlar.map(h=>{const d=h.s.map((x,i)=>V.durak[x]&&(V.durak[x][3].length)?(h.adlar?h.adlar[i]:V.durak[x][0]):null).filter(Boolean),z=(n,a)=>a.length?`<p>${n}: ${a.length} sefer, ilk ${ss(a[0])}, son ${ss(a.at(-1))}</p>`:'';
+  return`<details><summary>${esc(h.kod)} <span>${esc(h.ad)}</span></summary><p>${d.map(esc).join(' → ')}</p>${h.tur==='ring'?`<p>Saatler: ${h.saat[0].map(ss).join(', ')}. Gün belirtilmemiş, hafta içi sayıldı.</p>`:z('Hafta içi',h.saat[0])+z('Cumartesi',h.saat[1])+z('Pazar',h.saat[2])+'<p>Saatler hattın ilk durağından kalkıştır.</p>'}</details>`}).join('');
+window.hesapla=hesapla;hesapla();new ResizeObserver(()=>{H.invalidateSize();sigdir()}).observe($('harita'));
+}</script>
+</body></html>
