@@ -6,6 +6,8 @@ Atatürk Üniversitesi yerleşkesinde tekerlekli sandalye için rota öneren web
 
 ## Çalıştırma
 
+Yayındaki site: https://omerfatih41.github.io/EngelsizRota/
+
 Kurulum gerekmez. `index.html` dosyasını tarayıcıda aç. Harita kitaplığı için internet bağlantısı gerekir.
 
 - `index.html`: arayüz
